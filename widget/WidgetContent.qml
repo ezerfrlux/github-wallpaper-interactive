@@ -1,0 +1,342 @@
+import QtQuick
+import Quickshell
+
+// Draws the GitHub calendar. Geometry mirrors the Python backdrop generator
+// so the subtle glow in the wallpaper lines up with the grid.
+Item {
+  id: root
+
+  property var calendar: ({})
+  property var settings: ({})
+  property int hovered: -1
+
+  readonly property var weeks: (calendar && calendar.weeks) ? calendar.weeks : []
+  readonly property int ncols: weeks.length
+
+  // One logical scale for every screen: 1920x1200 is the design canvas.
+  readonly property real s: Math.min(width / 1920, height / 1200)
+  readonly property real gap: (settings.gap !== undefined ? Number(settings.gap) : 6) * s
+  readonly property real widthFactor: {
+    var value = settings.grid_width_factor !== undefined
+      ? Number(settings.grid_width_factor) : 0.80;
+    return Math.min(0.95, Math.max(0.30, value));
+  }
+  readonly property real offsetX: (settings.offset_x !== undefined ? Number(settings.offset_x) : 0) * s
+  readonly property real offsetY: (settings.offset_y !== undefined ? Number(settings.offset_y) : 0) * s
+
+  readonly property var geo: computeGeo()
+  readonly property var cells: buildCells()
+  readonly property var monthLabels: buildMonths()
+  readonly property var hoveredCell: (hovered >= 0 && hovered < cells.length) ? cells[hovered] : null
+
+  readonly property real gridX: geo.gridX !== undefined ? geo.gridX : 0
+  readonly property real gridY: geo.gridY !== undefined ? geo.gridY : 0
+  readonly property real gridW: geo.gridW !== undefined ? geo.gridW : 0
+  readonly property real gridH: geo.gridH !== undefined ? geo.gridH : 0
+
+  readonly property var monthsEn: ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+  readonly property var fullMonthsEn: ["January", "February", "March", "April", "May", "June",
+                                       "July", "August", "September", "October", "November", "December"]
+
+  function formatDateEn(isoDate) {
+    if (!isoDate || isoDate.length < 10)
+      return isoDate || "";
+    var parts = isoDate.split("-");
+    var year = parseInt(parts[0], 10);
+    var month = parseInt(parts[1], 10) - 1;
+    var day = parseInt(parts[2], 10);
+    if (isNaN(month) || month < 0 || month > 11 || isNaN(day))
+      return isoDate;
+    return fullMonthsEn[month] + " " + day + ", " + year;
+  }
+
+  function computeGeo() {
+    if (ncols <= 0 || width <= 0 || height <= 0)
+      return {};
+
+    var cell = Math.max(6, Math.floor((width * widthFactor - (ncols - 1) * gap) / ncols));
+    var pitch = cell + gap;
+    var gridWidth = ncols * pitch - gap;
+    var gridHeight = 7 * pitch - gap;
+    var dayLabelWidth = cell * 2.4;
+    var totalWidth = dayLabelWidth + gridWidth;
+    var titleHeight = 160 * s;
+    var gapTitleGrid = 48 * s;
+    var legendHeight = 42 * s;
+    var contentHeight = titleHeight + gapTitleGrid + gridHeight + legendHeight;
+    var top = Math.max(60 * s, (height - contentHeight) / 2) + offsetY;
+    var xGrid = (width - totalWidth) / 2 + dayLabelWidth + offsetX;
+
+    return {
+      cell: cell,
+      gap: gap,
+      pitch: pitch,
+      radius: Math.max(2, 2.5 * s),
+      gridW: gridWidth,
+      gridH: gridHeight,
+      gridX: xGrid,
+      gridY: top + titleHeight + gapTitleGrid,
+      titleX: xGrid,
+      titleTop: top,
+      legendY: top + titleHeight + gapTitleGrid + gridHeight + 28 * s,
+      s: s
+    };
+  }
+
+  function levelColor(level) {
+    switch (level) {
+    case "FIRST_QUARTILE": return "#0e4429";
+    case "SECOND_QUARTILE": return "#006d32";
+    case "THIRD_QUARTILE": return "#26a641";
+    case "FOURTH_QUARTILE": return "#39d353";
+    default: return "#161b22";
+    }
+  }
+
+  function buildCells() {
+    var layout = geo;
+    var list = [];
+    if (!layout.cell)
+      return list;
+
+    for (var col = 0; col < weeks.length; col++) {
+      var days = weeks[col].days || [];
+      for (var row = 0; row < 7; row++) {
+        var day = days[row];
+        if (!day)
+          continue;
+        list.push({
+          x: layout.gridX + col * layout.pitch,
+          y: layout.gridY + row * layout.pitch,
+          size: layout.cell,
+          count: Number(day.count) || 0,
+          level: day.level || "NONE",
+          color: levelColor(day.level || "NONE"),
+          label: day.formatted_date_en || formatDateEn(day.date),
+          date: day.date,
+          index: list.length
+        });
+      }
+    }
+    return list;
+  }
+
+  function buildMonths() {
+    var layout = geo;
+    var list = [];
+    if (!layout.cell)
+      return list;
+
+    // Label every column where a new month first shows up, the way GitHub
+    // does: the label belongs to the column containing the 1st, not to the
+    // following Sunday.
+    var previous = -1;
+    for (var col = 0; col < weeks.length; col++) {
+      var days = weeks[col].days || [];
+      for (var row = 0; row < 7; row++) {
+        var day = days[row];
+        if (!day || !day.date)
+          continue;
+        var month = parseInt(day.date.substring(5, 7), 10) - 1;
+        if (month === previous)
+          continue;
+        previous = month;
+        list.push({
+          x: layout.gridX + col * layout.pitch,
+          y: layout.gridY - 26 * s,
+          text: monthsEn[month]
+        });
+      }
+    }
+    return list;
+  }
+
+  function formatNumber(value) {
+    return String(value || 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
+  function tooltipText(cell) {
+    if (!cell)
+      return "";
+    var commits = cell.count === 1 ? "1 contribution" : cell.count + " contributions";
+    return "<font color=\"#39d353\">" + commits + "</font> on " + cell.label;
+  }
+
+
+  onCalendarChanged: hovered = -1
+  onWeeksChanged: hovered = -1
+
+  // ------------------------------------------------------------------ title
+  Text {
+    x: root.geo.titleX !== undefined ? root.geo.titleX : 0
+    y: root.geo.titleTop !== undefined ? root.geo.titleTop + 4 * root.s : 0
+    text: "@" + (root.calendar && root.calendar.username ? root.calendar.username : "github")
+    color: "#7d8590"
+    font.family: "JetBrainsMono NF"
+    font.pixelSize: 24 * root.s
+    font.letterSpacing: 2.5 * root.s
+  }
+
+  Text {
+    x: root.geo.titleX !== undefined ? root.geo.titleX : 0
+    y: root.geo.titleTop !== undefined ? root.geo.titleTop + 36 * root.s : 0
+    text: root.formatNumber(root.calendar ? root.calendar.total : 0) + " contributions"
+    color: "#ffffff"
+    font.family: "Noto Sans"
+    font.pixelSize: 72 * root.s
+    font.weight: Font.Black
+    font.letterSpacing: -1.6 * root.s
+  }
+
+  Text {
+    x: root.geo.titleX !== undefined ? root.geo.titleX : 0
+    y: root.geo.titleTop !== undefined ? root.geo.titleTop + 124 * root.s : 0
+    text: "in the last 365 days"
+    color: "#6e7681"
+    font.family: "Noto Sans"
+    font.pixelSize: 21 * root.s
+  }
+
+  // ------------------------------------------------------------ month labels
+  Repeater {
+    model: root.monthLabels
+    delegate: Text {
+      required property var modelData
+      x: modelData.x
+      y: modelData.y
+      text: modelData.text
+      color: "#8b949e"
+      font.family: "Noto Sans"
+      font.pixelSize: 16 * root.s
+    }
+  }
+
+  // ---------------------------------------------------------- weekday labels
+  Repeater {
+    model: [{ row: 1, text: "Mon" }, { row: 3, text: "Wed" }, { row: 5, text: "Fri" }]
+    delegate: Text {
+      required property var modelData
+      x: root.gridX - 10 * root.s - width
+      y: root.gridY + modelData.row * root.geo.pitch + (root.geo.cell - height) / 2
+      text: modelData.text
+      color: "#6e7681"
+      font.family: "Noto Sans"
+      font.pixelSize: 15 * root.s
+      horizontalAlignment: Text.AlignRight
+    }
+  }
+
+  // ----------------------------------------------------------------- cells
+  Repeater {
+    model: root.cells
+    delegate: Rectangle {
+      required property var modelData
+
+      x: modelData.x
+      y: modelData.y
+      width: modelData.size
+      height: modelData.size
+      radius: root.geo.radius
+      color: modelData.color
+      border.width: root.hovered === modelData.index ? Math.max(1, 1.4 * root.s) : 0
+      border.color: "#f0f6fc"
+
+      MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        acceptedButtons: Qt.NoButton
+        onEntered: root.hovered = modelData.index
+        onExited: if (root.hovered === modelData.index) root.hovered = -1
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- legend
+  Item {
+    id: swatchRow
+    x: root.gridX + root.gridW - width
+    y: root.geo.legendY !== undefined ? root.geo.legendY : 0
+    width: 5 * swatchSize + 4 * swatchGap
+    height: swatchSize
+    property real swatchSize: 15 * root.s
+    property real swatchGap: 5 * root.s
+
+    Repeater {
+      model: ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"]
+      delegate: Rectangle {
+        required property var modelData
+        required property int index
+        x: index * (swatchRow.swatchSize + swatchRow.swatchGap)
+        width: swatchRow.swatchSize
+        height: swatchRow.swatchSize
+        radius: Math.max(2, 2.5 * root.s)
+        color: modelData
+        border.color: "#30363d"
+        border.width: 1
+      }
+    }
+  }
+
+  Text {
+    anchors.right: swatchRow.left
+    anchors.rightMargin: 8 * root.s
+    anchors.verticalCenter: swatchRow.verticalCenter
+    text: "Less"
+    color: "#6e7681"
+    font.family: "Noto Sans"
+    font.pixelSize: 16 * root.s
+  }
+
+  Text {
+    anchors.left: swatchRow.right
+    anchors.leftMargin: 14 * root.s
+    anchors.verticalCenter: swatchRow.verticalCenter
+    text: "More"
+    color: "#6e7681"
+    font.family: "Noto Sans"
+    font.pixelSize: 16 * root.s
+  }
+
+  // ---------------------------------------------------------------- footer
+  Text {
+    x: root.width - implicitWidth - 56 * root.s
+    y: root.height - implicitHeight - 30 * root.s
+    text: "github.com/" + (root.calendar && root.calendar.username ? root.calendar.username : "")
+          + (root.calendar && root.calendar.updated_label_en
+             ? " · updated " + root.calendar.updated_label_en
+             : (root.calendar && root.calendar.end ? " · updated " + root.formatDateEn(root.calendar.end) : ""))
+    color: "#484f58"
+    font.family: "JetBrainsMono NF"
+    font.pixelSize: 14 * root.s
+  }
+
+  // --------------------------------------------------------------- tooltip
+  Rectangle {
+    id: tooltip
+    z: 100
+    property var cell: root.hoveredCell
+    visible: cell !== null
+    width: tipText.implicitWidth + 22 * root.s
+    height: tipText.implicitHeight + 14 * root.s
+    x: cell ? Math.max(8 * root.s, Math.min(root.width - width - 8 * root.s,
+                                             cell.x + cell.size / 2 - width / 2)) : 0
+    y: cell ? ((cell.y - height - 10 * root.s > 8 * root.s)
+              ? cell.y - height - 10 * root.s
+              : cell.y + cell.size + 10 * root.s) : 0
+    color: "#1b2129"
+    border.color: "#3d444d"
+    border.width: Math.max(1, 1 * root.s)
+    radius: 6 * root.s
+
+    Text {
+      id: tipText
+      anchors.centerIn: parent
+      text: root.tooltipText(tooltip.cell)
+      textFormat: Text.StyledText
+      color: "#e6edf3"
+      font.family: "Noto Sans"
+      font.pixelSize: Math.max(11, 15 * root.s)
+    }
+  }
+}

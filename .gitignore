@@ -1,0 +1,8 @@
+.env
+cache/
+output/
+state.json
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store

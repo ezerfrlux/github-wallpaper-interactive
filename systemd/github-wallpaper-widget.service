@@ -1,0 +1,14 @@
+[Unit]
+Description=GitHub Contributions Interactive Wallpaper (Quickshell)
+After=graphical-session.target
+PartOf=graphical-session.target
+ExecCondition=%h/.local/share/github-wallpaper/theme-active.sh
+
+[Service]
+Type=simple
+ExecStart=%h/.local/share/github-wallpaper/widget/start.sh
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

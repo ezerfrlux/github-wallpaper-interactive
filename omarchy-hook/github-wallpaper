@@ -1,0 +1,13 @@
+#!/bin/bash
+# Omarchy theme-set hook: enable the interactive GitHub wallpaper only on
+# the "github-green" theme, and stop it on all other themes.
+set -u
+
+theme_name=$(cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null || true)
+
+if [[ $theme_name == "github-green" ]]; then
+  systemctl --user start github-wallpaper-widget.service 2>/dev/null || true
+  "$HOME/.local/share/github-wallpaper/run.sh" --apply-only 2>/dev/null || true
+else
+  systemctl --user stop github-wallpaper-widget.service 2>/dev/null || true
+fi
