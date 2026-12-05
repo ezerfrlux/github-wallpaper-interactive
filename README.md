@@ -2,9 +2,9 @@
 
 An interactive GitHub contribution calendar for **Omarchy** and any **Linux + Hyprland + Quickshell** desktop.
 
-A clean dark backdrop with a subtle green glow is applied as your desktop wallpaper, while the contribution calendar itself is rendered by a focus-less **Quickshell** `WlrLayer.Bottom` overlay above the wallpaper and below all normal windows. Hovering any day cell displays a tooltip with the exact commit/contribution count and date.
+A clean dark backdrop with a subtle green glow sits behind the contribution calendar. The calendar itself is rendered by a focus-less layer above the wallpaper and below all normal windows: on **Omarchy 4.5+** it is an Omarchy shell plugin (`ezer.github-wallpaper`) running inside the long-lived `omarchy-shell` process; on other Quickshell desktops it uses the standalone widget. Hovering any day cell displays a tooltip with the exact commit/contribution count and date.
 
-Data refreshes automatically at login and every 30 minutes via a `systemd` user timer—without restarting the widget or flickering the screen.
+Data refreshes automatically at login and every 30 minutes via a `systemd` user timer (and from the Omarchy plugin while it is active)—without restarting the layer or flickering the screen.
 
 ---
 
@@ -15,7 +15,8 @@ Data refreshes automatically at login and every 30 minutes via a `systemd` user 
 - **Non-intrusive Wayland layer:** Lives in `WlrLayer.Bottom` with `WlrKeyboardFocus.None` and a pointer input `Region` mask restricted strictly to the grid rectangle—everywhere else on the desktop behaves as if the widget is not there.
 - **No third-party Python dependencies:** Uses only Python's standard library + `rsvg-convert` (or `magick`) to render the backdrop PNG.
 - **Offline resilience:** Caches the last successful GitHub GraphQL response and keeps the current wallpaper/widget intact if GitHub is unreachable.
-- **Includes `Github Green` Omarchy theme:** Optional custom Omarchy theme (`themes/github-green/`) with matching `#39d353` accents, plus a `theme-set` hook so the widget only runs while `Github Green` is active.
+- **Includes `Github Green` Omarchy theme:** Optional custom Omarchy theme (`themes/github-green/`) with matching `#39d353` accents, plus a `theme-set` hook so the calendar only shows while `Github Green` is active.
+- **Omarchy shell plugin:** On Omarchy 4.5+ the interactive layer is a `service` plugin (`omarchy-plugin/`) inside `omarchy-shell`, so no second Quickshell process is needed; the code hot-reloads with the shell.
 - **Legacy `--static` mode:** Can also bake the entire calendar into a single static PNG wallpaper if preferred.
 
 ---
@@ -81,12 +82,12 @@ sudo dnf install python3 librsvg2-tools util-linux google-noto-sans-fonts
    ```bash
    ~/.local/share/github-wallpaper/run.sh
    ```
-5. Enable the theme / start the widget:
-   - **On Omarchy:**
+5. Enable the theme / start the layer:
+   - **On Omarchy 4.5+:** the installer copies and enables `ezer.github-wallpaper` in `~/.config/omarchy/plugins/`. Apply the theme:
      ```bash
      omarchy theme set "Github Green"
      ```
-     Also make sure `~/.config/hypr/hyprland.lua` loads `~/.config/hypr/github-wallpaper.lua`.
+     The calendar is drawn by the Omarchy shell plugin; no second Quickshell process or widget service is started. Also make sure `~/.config/hypr/hyprland.lua` loads `~/.config/hypr/github-wallpaper.lua`.
    - **On other Hyprland distros:**
      Add `source = ~/.config/hypr/github-wallpaper.conf` to `~/.config/hypr/hyprland.conf`, reload Hyprland, and start the widget:
      ```bash
@@ -133,15 +134,22 @@ sudo dnf install python3 librsvg2-tools util-linux google-noto-sans-fonts
    cp systemd/*.service systemd/*.timer ~/.config/systemd/user/
    systemctl --user daemon-reload
    systemctl --user enable --now github-wallpaper.timer
+   # Only needed on non-Omarchy systems; Omarchy uses the shell plugin:
    systemctl --user enable github-wallpaper-widget.service
    ```
 
-5. **(Omarchy only) Install the `Github Green` theme & hook:**
+5. **(Omarchy only) Install the `Github Green` theme, hook and shell plugin:**
    ```bash
    mkdir -p ~/.config/omarchy/themes/github-green ~/.config/omarchy/hooks/theme-set.d
    cp -r themes/github-green/* ~/.config/omarchy/themes/github-green/
    cp omarchy-hook/github-wallpaper ~/.config/omarchy/hooks/theme-set.d/github-wallpaper
    chmod +x ~/.config/omarchy/hooks/theme-set.d/github-wallpaper
+
+   mkdir -p ~/.config/omarchy/plugins/ezer.github-wallpaper/i18n
+   cp omarchy-plugin/{manifest.json,Service.qml,Wallpaper.qml} \
+      ~/.config/omarchy/plugins/ezer.github-wallpaper/
+   cp omarchy-plugin/i18n/*.json ~/.config/omarchy/plugins/ezer.github-wallpaper/i18n/
+   omarchy plugin enable ezer.github-wallpaper
    ```
 
 ---
@@ -229,6 +237,7 @@ Edit `~/.config/github-wallpaper/widget.json`:
 - `grid_width_factor`: Grid width as a fraction of screen width (`0.30`–`0.95`).
 - `gap`: Spacing between cells in logical pixels (relative to the `1920x1200` design canvas).
 - `offset_x`, `offset_y`: Shift the grid horizontally/vertically in logical pixels (negative moves left/up).
+- `active_theme` (Omarchy plugin only): Theme slug required to show the layer; defaults to `github-green`. Set it to `""` to show the calendar on every theme.
 
 Quickshell polls and watches `widget.json`, so changes appear within 5 seconds without restarting anything.
 
@@ -236,10 +245,10 @@ Quickshell polls and watches `widget.json`, so changes appear within 5 seconds w
 
 ## How It Works
 
-1. **`github_wallpaper.py`** queries GitHub's GraphQL `contributionsCollection` API, caches the raw response in `~/.local/share/github-wallpaper/cache/contributions.json`, and atomically writes `~/.cache/github-wallpaper/contributions.json` for the widget.
-2. **Backdrop rendering:** Detects monitor resolution via `hyprctl monitors -j`, renders a dark gradient + subtle green glow SVG, converts it to `backdrop_<WxH>.png`, and applies it via `omarchy theme bg set` (or `swww` / `hyprpaper` / `swaybg` on non-Omarchy setups).
-3. **Quickshell widget (`widget/shell.qml` + `widget/WidgetContent.qml`):** Opens a transparent `PanelWindow` per screen on `WlrLayer.Bottom` with `WlrKeyboardFocus.None` and a `Region` input mask matching only the grid rectangle.
-4. **Systemd automation:** `github-wallpaper.timer` refreshes data every 30 minutes; `github-wallpaper-widget.service` keeps the Quickshell layer running (gated by `theme-active.sh` on Omarchy).
+1. **`github_wallpaper.py`** queries GitHub's GraphQL `contributionsCollection` API, caches the raw response in `~/.local/share/github-wallpaper/cache/contributions.json`, and atomically writes `~/.cache/github-wallpaper/contributions.json` for the calendar layer.
+2. **Backdrop rendering:** Detects monitor resolution via `hyprctl monitors -j`, renders a dark gradient + subtle green glow SVG, converts it to `backdrop_<WxH>.png`, and applies it via `omarchy theme bg set` (or `swww` / `hyprpaper` / `swaybg` on non-Omarchy setups). The Omarchy plugin also paints its backdrop in QML, so it does not depend on a PNG being applied.
+3. **Interactive layer:** On Omarchy, `omarchy-plugin/Service.qml` is a `service` plugin that opens a `PanelWindow` per screen on `WlrLayer.Bottom`, with `WlrKeyboardFocus.None` and a `Region` input mask limited to the grid and repository cards. On other Quickshell desktops, `widget/shell.qml` + `widget/WidgetContent.qml` provide the same layer in a separate process.
+4. **Automation:** `github-wallpaper.timer` refreshes data every 30 minutes; the Omarchy plugin refreshes it while visible and hides outside `github-green`. The `theme-set` hook retires the old standalone service and reapplies the backdrop when needed.
 
 ---
 
@@ -250,11 +259,19 @@ Quickshell polls and watches `widget.json`, so changes appear within 5 seconds w
 systemctl --user status github-wallpaper.timer
 journalctl --user -u github-wallpaper.service -n 50 --no-pager
 
-# Check widget service and Quickshell logs
+# Check the Omarchy plugin and shell logs
+omarchy plugin list --json | jq '.[] | select(.id == "ezer.github-wallpaper")'
+qs log -p "$OMARCHY_PATH/shell" --tail 100
+
+# Validate the plugin after editing it
+omarchy plugin validate ~/.config/omarchy/plugins/ezer.github-wallpaper
+qmllint -I "$OMARCHY_PATH/shell" \
+  ~/.config/omarchy/plugins/ezer.github-wallpaper/Service.qml \
+  ~/.config/omarchy/plugins/ezer.github-wallpaper/Wallpaper.qml
+
+# On non-Omarchy systems only: check/restart the standalone widget
 systemctl --user status github-wallpaper-widget.service
 journalctl --user -u github-wallpaper-widget.service -n 50 --no-pager
-
-# Restart the widget manually
 systemctl --user restart github-wallpaper-widget.service
 ```
 
@@ -284,6 +301,11 @@ github-wallpaper-interactive/
 │   └── github-wallpaper-widget.service
 ├── omarchy-hook/
 │   └── github-wallpaper          # Omarchy theme-set hook
+├── omarchy-plugin/               # Omarchy 4.5+ service plugin (no second Quickshell)
+│   ├── manifest.json
+│   ├── Service.qml               # File watchers, refresh, theme gate and layer windows
+│   ├── Wallpaper.qml             # Backdrop, calendar, cards, legend and tooltip
+│   └── i18n/                     # Plugin strings (en, es)
 ├── themes/
 │   └── github-green/             # Standalone Github Green Omarchy theme
 ├── LICENSE

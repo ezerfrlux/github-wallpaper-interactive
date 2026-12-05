@@ -58,22 +58,38 @@ cp "$REPO_DIR/systemd/github-wallpaper.timer" "$SYSTEMD_DIR/"
 cp "$REPO_DIR/systemd/github-wallpaper-widget.service" "$SYSTEMD_DIR/"
 systemctl --user daemon-reload
 systemctl --user enable --now github-wallpaper.timer
-systemctl --user enable github-wallpaper-widget.service
 
 if command -v omarchy >/dev/null 2>&1; then
-  echo "==> Omarchy detected: installing Github Green theme and theme-set hook..."
+  echo "==> Omarchy detected: installing Github Green theme, theme-set hook and shell plugin..."
   OMARCHY_THEMES_DIR="$HOME/.config/omarchy/themes"
   OMARCHY_HOOKS_DIR="$HOME/.config/omarchy/hooks/theme-set.d"
-  mkdir -p "$OMARCHY_THEMES_DIR/github-green/backgrounds" "$OMARCHY_HOOKS_DIR"
+  OMARCHY_PLUGIN_DIR="$HOME/.config/omarchy/plugins/ezer.github-wallpaper"
+  mkdir -p "$OMARCHY_THEMES_DIR/github-green/backgrounds" "$OMARCHY_HOOKS_DIR" "$OMARCHY_PLUGIN_DIR"
   cp -r "$REPO_DIR/themes/github-green/"* "$OMARCHY_THEMES_DIR/github-green/"
   cp "$REPO_DIR/omarchy-hook/github-wallpaper" "$OMARCHY_HOOKS_DIR/github-wallpaper"
   chmod +x "$OMARCHY_HOOKS_DIR/github-wallpaper"
+
+  # The calendar is drawn inside the running Omarchy shell by this plugin,
+  # instead of a second Quickshell process.
+  cp "$REPO_DIR/omarchy-plugin/manifest.json" \
+     "$REPO_DIR/omarchy-plugin/Service.qml" \
+     "$REPO_DIR/omarchy-plugin/Wallpaper.qml" \
+     "$OMARCHY_PLUGIN_DIR/"
+  mkdir -p "$OMARCHY_PLUGIN_DIR/i18n"
+  cp "$REPO_DIR/omarchy-plugin/i18n/"*.json "$OMARCHY_PLUGIN_DIR/i18n/"
+  if command -v omarchy >/dev/null 2>&1; then
+    omarchy plugin enable ezer.github-wallpaper >/dev/null 2>&1 || true
+  fi
+
+  # Retire the standalone layer; the plugin replaces it.
+  systemctl --user disable --now github-wallpaper-widget.service 2>/dev/null || true
 
   mkdir -p "$HYPR_DIR"
   cp "$REPO_DIR/config/hypr/github-wallpaper.lua" "$HYPR_DIR/github-wallpaper.lua"
   echo "    Ensure ~/.config/hypr/hyprland.lua loads github-wallpaper.lua if not already configured."
 else
   echo "==> Non-Omarchy Hyprland detected: installing Hyprland layer rules..."
+  systemctl --user enable github-wallpaper-widget.service
   mkdir -p "$HYPR_DIR"
   cp "$REPO_DIR/config/hypr/github-wallpaper.conf" "$HYPR_DIR/github-wallpaper.conf"
   echo "    Add 'source = ~/.config/hypr/github-wallpaper.conf' to ~/.config/hypr/hyprland.conf"
@@ -86,6 +102,7 @@ echo "  1. Edit $CONFIG_DIR/.env with your GitHub username and token."
 echo "  2. Run: $INSTALL_DIR/run.sh"
 if command -v omarchy >/dev/null 2>&1; then
   echo "  3. Apply the theme: omarchy theme set \"Github Green\""
+  echo "     The ezer.github-wallpaper plugin draws the calendar inside the Omarchy shell."
 else
   echo "  3. Start the widget: systemctl --user start github-wallpaper-widget.service"
 fi

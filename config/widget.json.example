@@ -2,5 +2,12 @@
   "grid_width_factor": 0.80,
   "offset_x": 0,
   "offset_y": 0,
-  "gap": 6
+  "gap": 6,
+  "show_avatar": true,
+  "show_repos": true,
+  "repos_count": 2,
+  "repos_source": "recent",
+  "custom_repos": [],
+  "include_private": true,
+  "active_theme": "github-green"
 }

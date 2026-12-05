@@ -41,13 +41,21 @@ STATE_FILE = DATA_DIR / "state.json"
 # Structured data consumed by the interactive Quickshell widget.
 UI_DIR = HOME / ".cache/github-wallpaper"
 UI_JSON = UI_DIR / "contributions.json"
+AVATAR_FILE = UI_DIR / "avatar.png"
+AVATAR_URL_FILE = UI_DIR / "avatar.url"
 WIDGET_CONFIG = CONFIG_DIR / "widget.json"
 
 WIDGET_CONFIG_TEMPLATE = """{
   "grid_width_factor": 0.80,
   "offset_x": 0,
   "offset_y": 0,
-  "gap": 6
+  "gap": 6,
+  "show_avatar": true,
+  "show_repos": true,
+  "repos_count": 2,
+  "repos_source": "recent",
+  "custom_repos": [],
+  "include_private": true
 }
 """
 
@@ -90,6 +98,37 @@ MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
 QUERY = """
 query($login: String!, $from: DateTime!, $to: DateTime!) {
   user(login: $login) {
+    avatarUrl(size: 256)
+    pinnedItems(first: 6, types: REPOSITORY) {
+      nodes {
+        ... on Repository {
+          name
+          nameWithOwner
+          description
+          url
+          isPrivate
+          stargazerCount
+          primaryLanguage {
+            name
+            color
+          }
+        }
+      }
+    }
+    repositories(first: 20, ownerAffiliations: OWNER, orderBy: {field: PUSHED_AT, direction: DESC}) {
+      nodes {
+        name
+        nameWithOwner
+        description
+        url
+        isPrivate
+        stargazerCount
+        primaryLanguage {
+          name
+          color
+        }
+      }
+    }
     contributionsCollection(from: $from, to: $to) {
       contributionCalendar {
         totalContributions
@@ -222,6 +261,47 @@ def monitor_resolution() -> tuple[int, int, list[int]]:
     return width, height, reserved[:4]
 
 
+def _normalize_repo(node: dict | None) -> dict | None:
+    if not node or not node.get("name"):
+        return None
+    lang = node.get("primaryLanguage") or {}
+    return {
+        "name": node.get("name", ""),
+        "name_with_owner": node.get("nameWithOwner", node.get("name", "")),
+        "description": (node.get("description") or "").strip(),
+        "url": node.get("url", ""),
+        "is_private": bool(node.get("isPrivate", False)),
+        "stars": int(node.get("stargazerCount") or 0),
+        "language": lang.get("name") or "",
+        "language_color": lang.get("color") or "#8b949e",
+    }
+
+
+def sync_avatar(avatar_url: str) -> str:
+    """Download and cache the user's GitHub avatar locally for the widget."""
+    if not avatar_url:
+        return str(AVATAR_FILE) if AVATAR_FILE.exists() else ""
+    try:
+        UI_DIR.mkdir(parents=True, exist_ok=True)
+        os.chmod(UI_DIR, 0o700)
+        cached_url = AVATAR_URL_FILE.read_text(encoding="utf-8").strip() if AVATAR_URL_FILE.exists() else ""
+        if AVATAR_FILE.exists() and cached_url == avatar_url:
+            return str(AVATAR_FILE)
+        request = urllib.request.Request(
+            avatar_url,
+            headers={"User-Agent": "omarchy-github-wallpaper/1.0"},
+        )
+        with urllib.request.urlopen(request, timeout=15) as response:
+            image_bytes = response.read()
+        if image_bytes:
+            write_atomic(AVATAR_FILE, image_bytes, mode=0o644)
+            write_atomic(AVATAR_URL_FILE, avatar_url.encode("utf-8"), mode=0o644)
+            return str(AVATAR_FILE)
+    except Exception as error:  # noqa: BLE001 - avatar is optional
+        log(f"Avatar sync skipped: {error}")
+    return str(AVATAR_FILE) if AVATAR_FILE.exists() else ""
+
+
 def fetch_contributions(login: str, token: str) -> dict:
     today = dt.date.today()
     start = today - dt.timedelta(days=364)
@@ -256,8 +336,18 @@ def fetch_contributions(login: str, token: str) -> dict:
     total = int(calendar.get("totalContributions") or 0)
     if not weeks:
         raise RuntimeError("GitHub returned an empty contribution calendar")
+    pinned_nodes = (user.get("pinnedItems") or {}).get("nodes") or []
+    recent_nodes = (user.get("repositories") or {}).get("nodes") or []
+    pinned_repos = [r for r in (_normalize_repo(n) for n in pinned_nodes) if r]
+    recent_repos = [r for r in (_normalize_repo(n) for n in recent_nodes) if r]
+    avatar_url = user.get("avatarUrl") or ""
+    avatar_path = sync_avatar(avatar_url)
     result = {
         "username": login,
+        "avatar_url": avatar_url,
+        "avatar_path": avatar_path,
+        "pinned_repos": pinned_repos,
+        "recent_repos": recent_repos,
         "fetched_at": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
         "start": start.isoformat(),
         "end": today.isoformat(),
@@ -334,6 +424,52 @@ def demo_data(login: str) -> dict:
     total = sum(d["contributionCount"] for d in day_map.values())
     return {
         "username": login,
+        "avatar_url": "",
+        "avatar_path": str(AVATAR_FILE) if AVATAR_FILE.exists() else "",
+        "pinned_repos": [
+            {
+                "name": "github-wallpaper-interactive",
+                "name_with_owner": f"{login}/github-wallpaper-interactive",
+                "description": "Interactive GitHub contributions wallpaper and desktop widget for Omarchy & Hyprland using Quickshell.",
+                "url": f"https://github.com/{login}/github-wallpaper-interactive",
+                "is_private": False,
+                "stars": 12,
+                "language": "Python",
+                "language_color": "#3572A5",
+            },
+            {
+                "name": "omarchy-config",
+                "name_with_owner": f"{login}/omarchy-config",
+                "description": "Personal Omarchy configuration including custom color themes, OSD settings, and handy scripts for daily workflow.",
+                "url": f"https://github.com/{login}/omarchy-config",
+                "is_private": False,
+                "stars": 7,
+                "language": "Shell",
+                "language_color": "#89e051",
+            },
+        ],
+        "recent_repos": [
+            {
+                "name": "github-wallpaper-interactive",
+                "name_with_owner": f"{login}/github-wallpaper-interactive",
+                "description": "Interactive GitHub contributions wallpaper and desktop widget for Omarchy & Hyprland using Quickshell.",
+                "url": f"https://github.com/{login}/github-wallpaper-interactive",
+                "is_private": False,
+                "stars": 12,
+                "language": "Python",
+                "language_color": "#3572A5",
+            },
+            {
+                "name": "omarchy-config",
+                "name_with_owner": f"{login}/omarchy-config",
+                "description": "Personal Omarchy configuration including custom color themes, OSD settings, and handy scripts for daily workflow.",
+                "url": f"https://github.com/{login}/omarchy-config",
+                "is_private": False,
+                "stars": 7,
+                "language": "Shell",
+                "language_color": "#89e051",
+            },
+        ],
         "fetched_at": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
         "start": start.isoformat(),
         "end": today.isoformat(),
@@ -610,6 +746,9 @@ def write_ui_json(data: dict, columns: list[list[dict | None]],
         weeks.append({"days": days})
     payload = {
         "username": data.get("username", ""),
+        "avatar_path": data.get("avatar_path") or (str(AVATAR_FILE) if AVATAR_FILE.exists() else ""),
+        "pinned_repos": data.get("pinned_repos") or [],
+        "recent_repos": data.get("recent_repos") or [],
         "total": total,
         "start": start.isoformat(),
         "end": end.isoformat(),

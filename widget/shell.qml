@@ -104,13 +104,21 @@ ShellRoot {
         }
       }
 
-      // Only the grid rectangle accepts pointer input. Everywhere else the
-      // desktop behaves as if the widget were not there at all.
+      // Only the grid and repo cards accept pointer input. Everywhere else
+      // the desktop behaves as if the widget were not there at all.
       mask: Region {
-        x: Math.round(widget.gridX || 0)
-        y: Math.round(widget.gridY || 0)
-        width: Math.round(widget.gridW || 0)
-        height: Math.round(widget.gridH || 0)
+        Region {
+          x: Math.round(widget.gridX || 0)
+          y: Math.round(widget.gridY || 0)
+          width: Math.round(widget.gridW || 0)
+          height: Math.round(widget.gridH || 0)
+        }
+        Region {
+          x: Math.round(widget.reposX || 0)
+          y: Math.round(widget.reposY || 0)
+          width: Math.round(widget.reposW || 0)
+          height: Math.round(widget.reposH || 0)
+        }
       }
     }
   }
