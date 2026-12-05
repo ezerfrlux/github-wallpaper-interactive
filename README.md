@@ -7,6 +7,8 @@ A clean dark backdrop with a subtle green glow sits behind the contribution cale
 
 Data refreshes automatically at login and every 30 minutes via a `systemd` user timer (and from the Omarchy plugin while it is active)—without restarting the layer or flickering the screen.
 
+![GitHub Interactive Wallpaper with the contributions calendar, repository cards and hover-ready grid](assets/screenshot.png)
+
 ---
 
 ## Features
@@ -17,7 +19,7 @@ Data refreshes automatically at login and every 30 minutes via a `systemd` user 
 - **No third-party Python dependencies:** Uses only Python's standard library + `rsvg-convert` (or `magick`) to render the backdrop PNG.
 - **Offline resilience:** Caches the last successful GitHub GraphQL response and keeps the current wallpaper/widget intact if GitHub is unreachable.
 - **Includes `Github Green` Omarchy theme:** Optional custom Omarchy theme (`themes/github-green/`) with matching `#39d353` accents, plus a `theme-set` hook so the calendar only shows while `Github Green` is active.
-- **Omarchy shell plugin:** On Omarchy 4.5+ the interactive layer is a `service` plugin (`omarchy-plugin/`) inside `omarchy-shell`, so no second Quickshell process is needed; the code hot-reloads with the shell.
+- **Omarchy shell plugin:** On Omarchy 4.5+ the interactive layer is a `service` plugin (`omarchy-plugin/`) inside `omarchy-shell`, so no second Quickshell process is needed; the plugin code hot-reloads with the shell.
 - **Legacy `--static` mode:** Can also bake the entire calendar into a single static PNG wallpaper if preferred.
 
 ---
