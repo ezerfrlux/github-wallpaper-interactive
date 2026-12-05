@@ -11,6 +11,46 @@ Data refreshes automatically at login and every 30 minutes via a `systemd` user 
 
 ---
 
+## Omarchy Quick Start (Omarchy 4.5+)
+
+### 1. Install from the Omarchy Plugin Marketplace (or git clone)
+
+If you installed `ezer.github-wallpaper` from the **Omarchy Plugin Marketplace**, run the setup script inside the plugin directory so it installs the data fetcher, `Github Green` theme, `theme-set` hook, `systemd` timer, and Hyprland rules:
+
+```bash
+~/.config/omarchy/plugins/ezer.github-wallpaper/install.sh
+```
+
+Or if you prefer cloning the repository directly:
+
+```bash
+git clone https://github.com/ezerfrlux/github-wallpaper-interactive.git
+cd github-wallpaper-interactive
+./install.sh
+```
+
+> Existing customized files are preserved by default. Pass `--replace` to back them up and replace them with the repository versions (use `--restore <backup-dir>` to restore a backup).
+
+### 2. Configure your GitHub credentials
+
+Edit `~/.config/github-wallpaper/.env` with your username and a GitHub Personal Access Token (see [Configure GitHub](#configure-github) below):
+
+```bash
+GH_USERNAME="your-github-username"
+GH_TOKEN="ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+```
+
+### 3. Fetch data and apply the theme
+
+```bash
+~/.local/share/github-wallpaper/run.sh
+omarchy theme set "Github Green"
+```
+
+Make sure `~/.config/hypr/hyprland.lua` loads `~/.config/hypr/github-wallpaper.lua`. The `ezer.github-wallpaper` plugin draws the calendar inside `omarchy-shell` automatically whenever `Github Green` is active (or on every theme if `active_theme` is set to `""` in `~/.config/github-wallpaper/widget.json`).
+
+---
+
 ## Features
 
 - **Interactive hover tooltips:** Displays the exact contribution count and date for each of the last 365 days.
@@ -21,139 +61,6 @@ Data refreshes automatically at login and every 30 minutes via a `systemd` user 
 - **Includes `Github Green` Omarchy theme:** Optional custom Omarchy theme (`themes/github-green/`) with matching `#39d353` accents, plus a `theme-set` hook so the calendar only shows while `Github Green` is active.
 - **Omarchy shell plugin:** On Omarchy 4.5+ the interactive layer is a `service` plugin (`manifest.json` + `Service.qml` + `Wallpaper.qml` in the repository root) inside `omarchy-shell`, so no second Quickshell process is needed; the plugin code hot-reloads with the shell.
 - **Legacy `--static` mode:** Can also bake the entire calendar into a single static PNG wallpaper if preferred.
-
----
-
-## Supported Linux Systems
-
-This project works on **any Linux distribution** running **Wayland + Hyprland + Quickshell**, including:
-
-| Distribution / Environment | Support Level | Wallpaper Backend |
-|---|---|---|
-| **Omarchy** (Arch-based) | First-class (with `Github Green` theme & hook) | `omarchy theme bg set` |
-| **Arch Linux / CachyOS / EndeavourOS** | Full support | `swww`, `hyprpaper`, or `swaybg` |
-| **Fedora** (Hyprland spin / COPR) | Full support | `swww`, `hyprpaper`, or `swaybg` |
-| **NixOS** | Full support | `swww`, `hyprpaper`, or `swaybg` |
-| **Ubuntu / Debian** (with Hyprland + Quickshell) | Full support | `swww`, `hyprpaper`, or `swaybg` |
-
-> **Note:** X11, GNOME, KDE Plasma, and Sway (without Hyprland) are **not** supported because the widget relies on `hyprctl monitors -j`, Hyprland layer rules, and Quickshell's `WlrLayershell` (`Wayland`).
-
----
-
-## Prerequisites
-
-Install the required packages for your distribution before running the installer:
-
-- **Core:** `python3`, `quickshell`, `hyprland` (`hyprctl`), `flock` (`util-linux`), `systemd`
-- **SVG Renderer (pick one):** `librsvg` (`rsvg-convert`) **or** `imagemagick` (`magick`)
-- **Fonts (recommended):** `JetBrainsMono Nerd Font` (`JetBrainsMono NF`) and `Noto Sans`
-- **Wallpaper daemon (non-Omarchy only, pick one):** `swww`, `hyprpaper`, or `swaybg`
-
-### Arch Linux / Omarchy
-
-```bash
-sudo pacman -S python librsvg util-linux ttf-jetbrains-mono-nerd noto-fonts
-# Quickshell is pre-installed on Omarchy; on plain Arch, install quickshell from AUR/extra
-# Non-Omarchy users also need a wallpaper daemon such as swww or hyprpaper:
-sudo pacman -S swww
-```
-
-### Fedora
-
-```bash
-sudo dnf install python3 librsvg2-tools util-linux google-noto-sans-fonts
-# Install hyprland, quickshell, and swww/hyprpaper via COPR (e.g. solopasha/hyprland)
-```
-
----
-
-## Step-by-Step Installation
-
-### Option A: Quick Install (`install.sh`)
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/YOUR_USERNAME/github-wallpaper-interactive.git
-   cd github-wallpaper-interactive
-   ```
-2. Run the installer:
-   ```bash
-   ./install.sh
-   ```
-3. Configure your GitHub credentials (see [Configure GitHub](#configure-github) below).
-4. Run the initial fetch and apply the backdrop:
-   ```bash
-   ~/.local/share/github-wallpaper/run.sh
-   ```
-5. Enable the theme / start the layer:
-   - **On Omarchy 4.5+:** the installer copies and enables `ezer.github-wallpaper` in `~/.config/omarchy/plugins/`. Apply the theme:
-     ```bash
-     omarchy theme set "Github Green"
-     ```
-     The calendar is drawn by the Omarchy shell plugin; no second Quickshell process or widget service is started. Also make sure `~/.config/hypr/hyprland.lua` loads `~/.config/hypr/github-wallpaper.lua`.
-   - **On other Hyprland distros:**
-     Add `source = ~/.config/hypr/github-wallpaper.conf` to `~/.config/hypr/hyprland.conf`, reload Hyprland, and start the widget:
-     ```bash
-     systemctl --user start github-wallpaper-widget.service
-     ```
-
----
-
-### Option B: Manual Step-by-Step Installation
-
-1. **Copy application files:**
-   ```bash
-   mkdir -p ~/.local/share/github-wallpaper/widget ~/.local/share/github-wallpaper/{cache,output}
-   cp github_wallpaper.py run.sh theme-active.sh ~/.local/share/github-wallpaper/
-   cp widget/{shell.qml,WidgetContent.qml,start.sh} ~/.local/share/github-wallpaper/widget/
-   chmod +x ~/.local/share/github-wallpaper/{github_wallpaper.py,run.sh,theme-active.sh} \
-            ~/.local/share/github-wallpaper/widget/start.sh
-   ```
-
-2. **Create configuration files:**
-   ```bash
-   mkdir -p ~/.config/github-wallpaper
-   chmod 700 ~/.config/github-wallpaper
-   cp config/env.example ~/.config/github-wallpaper/.env
-   chmod 600 ~/.config/github-wallpaper/.env
-   cp config/widget.json.example ~/.config/github-wallpaper/widget.json
-   ```
-
-3. **Install Hyprland layer rules:**
-   - **Omarchy (`hyprlua`):**
-     ```bash
-     cp config/hypr/github-wallpaper.lua ~/.config/hypr/github-wallpaper.lua
-     ```
-     Load it in `~/.config/hypr/hyprland.lua`.
-   - **Standard Hyprland (`hyprlang`):**
-     ```bash
-     cp config/hypr/github-wallpaper.conf ~/.config/hypr/github-wallpaper.conf
-     echo "source = ~/.config/hypr/github-wallpaper.conf" >> ~/.config/hypr/hyprland.conf
-     ```
-
-4. **Install `systemd` user units:**
-   ```bash
-   mkdir -p ~/.config/systemd/user
-   cp systemd/*.service systemd/*.timer ~/.config/systemd/user/
-   systemctl --user daemon-reload
-   systemctl --user enable --now github-wallpaper.timer
-   # Only needed on non-Omarchy systems; Omarchy uses the shell plugin:
-   systemctl --user enable github-wallpaper-widget.service
-   ```
-
-5. **(Omarchy only) Install the `Github Green` theme, hook and shell plugin:**
-   ```bash
-   mkdir -p ~/.config/omarchy/themes/github-green ~/.config/omarchy/hooks/theme-set.d
-   cp -r themes/github-green/* ~/.config/omarchy/themes/github-green/
-   cp omarchy-hook/github-wallpaper ~/.config/omarchy/hooks/theme-set.d/github-wallpaper
-   chmod +x ~/.config/omarchy/hooks/theme-set.d/github-wallpaper
-
-   mkdir -p ~/.config/omarchy/plugins/ezer.github-wallpaper/i18n
-   cp {manifest.json,Service.qml,Wallpaper.qml} \
-      ~/.config/omarchy/plugins/ezer.github-wallpaper/
-   cp i18n/*.json ~/.config/omarchy/plugins/ezer.github-wallpaper/i18n/
-   omarchy plugin enable ezer.github-wallpaper
-   ```
 
 ---
 
@@ -312,4 +219,79 @@ github-wallpaper-interactive/
 │   └── github-green/             # Standalone Github Green Omarchy theme
 ├── LICENSE
 └── README.md
+```
+
+---
+
+## Other Linux Distributions (Non-Omarchy Hyprland + Quickshell)
+
+This project also works on any **Wayland + Hyprland + Quickshell** setup outside Omarchy:
+
+| Distribution / Environment | Support Level | Wallpaper Backend |
+|---|---|---|
+| **Arch Linux / CachyOS / EndeavourOS** | Full support | `swww`, `hyprpaper`, or `swaybg` |
+| **Fedora** (Hyprland spin / COPR) | Full support | `swww`, `hyprpaper`, or `swaybg` |
+| **NixOS** | Full support | `swww`, `hyprpaper`, or `swaybg` |
+| **Ubuntu / Debian** (with Hyprland + Quickshell) | Full support | `swww`, `hyprpaper`, or `swaybg` |
+
+> **Note:** X11, GNOME, KDE Plasma, and Sway (without Hyprland) are **not** supported because the widget relies on `hyprctl monitors -j`, Hyprland layer rules, and Quickshell's `WlrLayershell` (`Wayland`).
+
+### Prerequisites
+
+- **Core:** `python3`, `quickshell`, `hyprland` (`hyprctl`), `flock` (`util-linux`), `systemd`
+- **SVG Renderer (pick one):** `librsvg` (`rsvg-convert`) **or** `imagemagick` (`magick`)
+- **Fonts (recommended):** `JetBrainsMono Nerd Font` (`JetBrainsMono NF`) and `Noto Sans`
+- **Wallpaper daemon (pick one):** `swww`, `hyprpaper`, or `swaybg`
+
+**Arch Linux:**
+```bash
+sudo pacman -S python librsvg util-linux ttf-jetbrains-mono-nerd noto-fonts swww
+# Install quickshell from extra/AUR
+```
+
+**Fedora:**
+```bash
+sudo dnf install python3 librsvg2-tools util-linux google-noto-sans-fonts
+# Install hyprland, quickshell, and swww/hyprpaper via COPR (e.g. solopasha/hyprland)
+```
+
+### Quick Install
+
+1. Clone and run the installer:
+   ```bash
+   git clone https://github.com/ezerfrlux/github-wallpaper-interactive.git
+   cd github-wallpaper-interactive
+   ./install.sh
+   ```
+2. Edit `~/.config/github-wallpaper/.env` with your `GH_USERNAME` and `GH_TOKEN`.
+3. Add `source = ~/.config/hypr/github-wallpaper.conf` to `~/.config/hypr/hyprland.conf` and reload Hyprland.
+4. Fetch data and start the standalone widget service:
+   ```bash
+   ~/.local/share/github-wallpaper/run.sh
+   systemctl --user start github-wallpaper-widget.service
+   ```
+
+### Manual Installation
+
+```bash
+mkdir -p ~/.local/share/github-wallpaper/widget ~/.local/share/github-wallpaper/{cache,output}
+cp github_wallpaper.py run.sh theme-active.sh ~/.local/share/github-wallpaper/
+cp widget/{shell.qml,WidgetContent.qml,start.sh} ~/.local/share/github-wallpaper/widget/
+chmod +x ~/.local/share/github-wallpaper/{github_wallpaper.py,run.sh,theme-active.sh} \
+         ~/.local/share/github-wallpaper/widget/start.sh
+
+mkdir -p ~/.config/github-wallpaper
+chmod 700 ~/.config/github-wallpaper
+cp config/env.example ~/.config/github-wallpaper/.env
+chmod 600 ~/.config/github-wallpaper/.env
+cp config/widget.json.example ~/.config/github-wallpaper/widget.json
+
+cp config/hypr/github-wallpaper.conf ~/.config/hypr/github-wallpaper.conf
+echo "source = ~/.config/hypr/github-wallpaper.conf" >> ~/.config/hypr/hyprland.conf
+
+mkdir -p ~/.config/systemd/user
+cp systemd/*.service systemd/*.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now github-wallpaper.timer
+systemctl --user enable --now github-wallpaper-widget.service
 ```
