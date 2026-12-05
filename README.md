@@ -19,7 +19,7 @@ Data refreshes automatically at login and every 30 minutes via a `systemd` user 
 - **No third-party Python dependencies:** Uses only Python's standard library + `rsvg-convert` (or `magick`) to render the backdrop PNG.
 - **Offline resilience:** Caches the last successful GitHub GraphQL response and keeps the current wallpaper/widget intact if GitHub is unreachable.
 - **Includes `Github Green` Omarchy theme:** Optional custom Omarchy theme (`themes/github-green/`) with matching `#39d353` accents, plus a `theme-set` hook so the calendar only shows while `Github Green` is active.
-- **Omarchy shell plugin:** On Omarchy 4.5+ the interactive layer is a `service` plugin (`omarchy-plugin/`) inside `omarchy-shell`, so no second Quickshell process is needed; the plugin code hot-reloads with the shell.
+- **Omarchy shell plugin:** On Omarchy 4.5+ the interactive layer is a `service` plugin (`manifest.json` + `Service.qml` + `Wallpaper.qml` in the repository root) inside `omarchy-shell`, so no second Quickshell process is needed; the plugin code hot-reloads with the shell.
 - **Legacy `--static` mode:** Can also bake the entire calendar into a single static PNG wallpaper if preferred.
 
 ---
@@ -149,9 +149,9 @@ sudo dnf install python3 librsvg2-tools util-linux google-noto-sans-fonts
    chmod +x ~/.config/omarchy/hooks/theme-set.d/github-wallpaper
 
    mkdir -p ~/.config/omarchy/plugins/ezer.github-wallpaper/i18n
-   cp omarchy-plugin/{manifest.json,Service.qml,Wallpaper.qml} \
+   cp {manifest.json,Service.qml,Wallpaper.qml} \
       ~/.config/omarchy/plugins/ezer.github-wallpaper/
-   cp omarchy-plugin/i18n/*.json ~/.config/omarchy/plugins/ezer.github-wallpaper/i18n/
+   cp i18n/*.json ~/.config/omarchy/plugins/ezer.github-wallpaper/i18n/
    omarchy plugin enable ezer.github-wallpaper
    ```
 
@@ -250,7 +250,7 @@ Quickshell polls and watches `widget.json`, so changes appear within 5 seconds w
 
 1. **`github_wallpaper.py`** queries GitHub's GraphQL `contributionsCollection` API, caches the raw response in `~/.local/share/github-wallpaper/cache/contributions.json`, and atomically writes `~/.cache/github-wallpaper/contributions.json` for the calendar layer.
 2. **Backdrop rendering:** Detects monitor resolution via `hyprctl monitors -j`, renders a dark gradient + subtle green glow SVG, converts it to `backdrop_<WxH>.png`, and applies it via `omarchy theme bg set` (or `swww` / `hyprpaper` / `swaybg` on non-Omarchy setups). The Omarchy plugin also paints its backdrop in QML, so it does not depend on a PNG being applied.
-3. **Interactive layer:** On Omarchy, `omarchy-plugin/Service.qml` is a `service` plugin that opens a `PanelWindow` per screen on `WlrLayer.Bottom`, with `WlrKeyboardFocus.None` and a `Region` input mask limited to the grid and repository cards. On other Quickshell desktops, `widget/shell.qml` + `widget/WidgetContent.qml` provide the same layer in a separate process.
+3. **Interactive layer:** On Omarchy, `Service.qml` is a `service` plugin that opens a `PanelWindow` per screen on `WlrLayer.Bottom`, with `WlrKeyboardFocus.None` and a `Region` input mask limited to the grid and repository cards. On other Quickshell desktops, `widget/shell.qml` + `widget/WidgetContent.qml` provide the same layer in a separate process.
 4. **Automation:** `github-wallpaper.timer` refreshes data every 30 minutes; the Omarchy plugin refreshes it while visible and hides outside `github-green`. The `theme-set` hook retires the old standalone service and reapplies the backdrop when needed.
 
 ---
@@ -304,11 +304,10 @@ github-wallpaper-interactive/
 │   └── github-wallpaper-widget.service
 ├── omarchy-hook/
 │   └── github-wallpaper          # Omarchy theme-set hook
-├── omarchy-plugin/               # Omarchy 4.5+ service plugin (no second Quickshell)
-│   ├── manifest.json
-│   ├── Service.qml               # File watchers, refresh, theme gate and layer windows
-│   ├── Wallpaper.qml             # Backdrop, calendar, cards, legend and tooltip
-│   └── i18n/                     # Plugin strings (en, es)
+├── manifest.json                 # Omarchy 4.5+ service plugin manifest (repository root)
+├── Service.qml                   # File watchers, refresh, theme gate and layer windows
+├── Wallpaper.qml                 # Backdrop, calendar, cards, legend and tooltip
+├── i18n/                         # Plugin strings (en, es)
 ├── themes/
 │   └── github-green/             # Standalone Github Green Omarchy theme
 ├── LICENSE

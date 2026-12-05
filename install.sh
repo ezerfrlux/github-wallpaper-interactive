@@ -289,10 +289,10 @@ if command -v omarchy >/dev/null 2>&1; then
   # The calendar is drawn inside the running Omarchy shell by this plugin,
   # instead of a second Quickshell process.
   ensure_owned_dir "$OMARCHY_PLUGIN_DIR/i18n"
-  install_file "$REPO_DIR/omarchy-plugin/manifest.json" "$OMARCHY_PLUGIN_DIR/manifest.json" 644
-  install_file "$REPO_DIR/omarchy-plugin/Service.qml" "$OMARCHY_PLUGIN_DIR/Service.qml" 644
-  install_file "$REPO_DIR/omarchy-plugin/Wallpaper.qml" "$OMARCHY_PLUGIN_DIR/Wallpaper.qml" 644
-  for lang_file in "$REPO_DIR/omarchy-plugin/i18n/"*.json; do
+  install_file "$REPO_DIR/manifest.json" "$OMARCHY_PLUGIN_DIR/manifest.json" 644
+  install_file "$REPO_DIR/Service.qml" "$OMARCHY_PLUGIN_DIR/Service.qml" 644
+  install_file "$REPO_DIR/Wallpaper.qml" "$OMARCHY_PLUGIN_DIR/Wallpaper.qml" 644
+  for lang_file in "$REPO_DIR/i18n/"*.json; do
     install_file "$lang_file" "$OMARCHY_PLUGIN_DIR/i18n/$(basename "$lang_file")" 644
   done
 
