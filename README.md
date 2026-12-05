@@ -1,3 +1,4 @@
+![preview.png](/preview.png)
 # GitHub Interactive Wallpaper
 
 An interactive GitHub contribution calendar for **Omarchy** and any **Linux + Hyprland + Quickshell** desktop.
